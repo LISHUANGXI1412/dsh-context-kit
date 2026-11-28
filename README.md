@@ -1,5 +1,7 @@
 # dsh-context-kit
 
+> 如果这个插件帮到了你，欢迎给仓库点个 Star ⭐：https://github.com/LISHUANGXI1412/dsh-context-kit
+
 Manage the automatic-compaction threshold in DSH without freezing the agent preset.
 
 | part | what it does |
