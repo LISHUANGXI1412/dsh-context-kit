@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Context kit",
+    "description": "Compaction-threshold tuner with provenance-safe patches and measured usage."
+  }
+}

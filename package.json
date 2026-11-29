@@ -27,6 +27,7 @@
     "./index-host": "./index.js",
     "./tuner": "./tuner.js",
     "./client": "./client/panel.js",
+    "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
@@ -36,10 +37,12 @@
     "lib/",
     "bin/",
     "client/",
+    "locale/",
     "vendor/",
     "cordis.patch.yml",
     "icon.svg",
     "README.md",
+    "README.zh-CN.md",
     "LICENSE"
   ],
   "bin": {
