@@ -12,6 +12,8 @@ window.__ModuleLoader__.load({
       subtitle: 'Save tokens by compacting earlier, without freezing the preset.',
       threshold: 'Compact at',
       retain: 'Keep after compact',
+      target: 'Target preset',
+      userPreset: 'user preset',
       save: 'Save',
       sync: 'Apply to profile',
       preview: 'Preview',
@@ -81,6 +83,8 @@ window.__ModuleLoader__.load({
       subtitle: '早点压缩来省 token，同时不冻结预设。',
       threshold: '压缩触发于',
       retain: '压缩后保留',
+      target: '目标预设',
+      userPreset: '用户预设',
       save: '保存',
       sync: '写入 profile',
       preview: '预览',
@@ -201,7 +205,10 @@ window.__ModuleLoader__.load({
         } catch {}
         let id = 'en'
         try {
-          id = ctx.locale.getLocale().id
+          // LocaleSnapshot has `active` (not `id`); the old `.id` read was always
+          // undefined, which pinned every panel to English.
+          const snap = typeof ctx.locale.getLocale === 'function' ? ctx.locale.getLocale() : ctx.locale.getSnapshot()
+          id = String((snap && (snap.active || snap.id || snap.locale)) || id)
         } catch {}
         const dict = id === 'zh' ? ZH : EN
         return dict[key] || fallback || key
@@ -350,6 +357,7 @@ window.__ModuleLoader__.load({
       const [state, setState] = React.useState(null)
       const [threshold, setThreshold] = React.useState(0.5)
       const [retain, setRetain] = React.useState(0.16)
+      const [target, setTarget] = React.useState('')
       const [busy, setBusy] = React.useState(false)
       const [message, setMessage] = React.useState('')
       const [error, setError] = React.useState('')
@@ -398,20 +406,45 @@ window.__ModuleLoader__.load({
         }).then(function () { setBusy(false) })
       }
 
-      const presetId = state && state.presets && state.presets.length ? state.presets[0] : 'cordis'
+      const presetId = (function () {
+        if (target && state && state.targets && state.targets.some(function (item) { return item.presetId === target })) return target
+        if (state && state.targets && state.targets.length) return state.targets[0].presetId
+        return state && state.presets && state.presets.length ? state.presets[0] : 'cordis'
+      })()
       const windowSize = state && state.triggers ? state.triggers.contextWindow : 1048576
       const triggerTokens = Math.floor(windowSize * threshold)
       const retainTokens = Math.floor(windowSize * retain)
       const entry = state && state.entries ? state.entries[0] : null
-      const stateText = !entry
-        ? t('missing')
-        : entry.drifted
-          ? t('drift') + ' · ' + entry.previousSha + ' → ' + entry.upstreamSha
-          : entry.previousSha
-            ? t('upToDate') + ' · ' + entry.upstreamSha
-            : t('missing')
+      const targetInfo = state && state.targets
+        ? state.targets.filter(function (item) { return item.presetId === presetId })[0]
+        : null
+      const stateText = targetInfo && targetInfo.kind === 'user'
+        ? (targetInfo.applied ? t('userPreset') + ' · ' + t('upToDate') : t('userPreset') + ' · ' + (targetInfo.reason || t('missing')))
+        : !entry
+          ? t('missing')
+          : entry.drifted
+            ? t('drift') + ' · ' + entry.previousSha + ' → ' + entry.upstreamSha
+            : entry.previousSha
+              ? t('upToDate') + ' · ' + entry.upstreamSha
+              : t('missing')
+
+      const targetRow = state && state.targets && state.targets.length
+        ? h('div', { className: 'ck_row' },
+          h('label', null, t('target')),
+          h('select', {
+            className: 'ck_sel',
+            value: presetId,
+            disabled: busy,
+            onChange: function (event) { setTarget(event.target.value) },
+          }, state.targets.map(function (item) {
+            return h('option', { key: item.presetId, value: item.presetId },
+              item.presetId + ' · ' + (item.kind === 'user' ? t('userPreset') : 'upstream') + (item.applied ? ' ✓' : ' …'))
+          })),
+          h('span', { className: 'ck_meta' }, targetInfo && targetInfo.kind === 'user' ? 'agent.cordis.yml' : 'cordis.patch.yml'))
+        : null
 
       const configCard = h('div', { className: 'ck_card' },
+        targetRow,
         h(SliderRow, {
           label: t('threshold'), min: 0.2, max: 0.85, value: threshold,
           tokens: triggerTokens, ofWindow: t('ofWindow'), disabled: busy,
