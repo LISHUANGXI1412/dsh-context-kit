@@ -62,14 +62,20 @@ if (command === 'status') {
   console.log(`补丁    : ${state.patchPath}`)
   console.log(`上游    : ${state.sources.join(' | ')}`)
   console.log(`预设    : ${state.upstreamPresets.join(', ')}`)
+  console.log(`用户预设: ${state.userPresets.join(', ') || '<无>'}（${state.userPresetDir}）`)
   console.log(`托管块  : ${state.managed.map((block) => `${block.presetId}@${block.sha}`).join(', ') || '<无>'}`)
   console.log(
     `阈值    : ${state.knobs.thresholdRatio}（${fmt(state.triggers.thresholdTokens)} 触发）` +
       ` / 保留 ${state.knobs.retainRatio}（${fmt(state.triggers.retainTokens)}）`,
   )
-  for (const entry of state.entries) {
-    const where = !entry.previousSha ? '未生成' : entry.drifted ? `需重新 sync（${entry.previousSha}→${entry.upstreamSha}）` : '已最新'
-    console.log(`  - ${entry.presetId}: ${where}`)
+  for (const target of state.targets ?? []) {
+    const where = target.kind === 'user'
+      ? target.applied ? '已写入用户预设文件' : `未写入（${target.reason ?? '需 sync'}）`
+      : target.applied ? '托管块已生成' : '未生成（需 sync）'
+    console.log(`  - ${target.presetId} [${target.kind}]: ${where}`)
+    for (const conflict of target.conflicts ?? []) {
+      console.log(`      ! ${conflict.key}=${conflict.current}（期望 ${conflict.wanted}），未覆盖`)
+    }
   }
   for (const item of state.foreign) console.log(`  ! 手写覆盖: ${item.presetId} 第 ${item.line} 行`)
   for (const problem of state.problems) console.log(`  ! ${problem}`)
@@ -116,6 +122,9 @@ if (command === 'sync') {
     if (result.removedForeign) console.log(`接管   移除手写覆盖 ${result.removedForeign} 处`)
     for (const entry of result.entries) {
       console.log(`  - ${entry.presetId}: sha ${entry.upstreamSha}${entry.drifted ? `（漂移 ${entry.previousSha}→${entry.upstreamSha}）` : ''}`)
+    }
+    for (const item of result.written ?? []) {
+      console.log(`  - ${item.presetId}（用户预设）: 已就地写入 ${item.inserted.join(', ')} → ${item.file}`)
     }
     console.log('重启 DSH 后生效。')
   } catch (error) {

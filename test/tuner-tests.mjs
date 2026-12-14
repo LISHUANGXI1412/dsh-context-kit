@@ -394,3 +394,38 @@ test('生成的补丁能被 DSH 的 Loader 读进去（结构层面：无制表�
     }
   }
 })
+
+test('profile 解析：Host 没有 DSH_PROFILE_DIR 时从启动参数认 profile（link 安装也成立）', () => {
+  const home = mkdtempSync(join(tmpdir(), 'preset-tuner-home-'))
+  const profileDir = join(home, 'profiles', 'clean')
+  mkdirSync(profileDir, { recursive: true })
+  writeFileSync(join(profileDir, 'package.json'), '{"name":"dsh-profile-clean"}\n', 'utf8')
+
+  const fromArgv = resolveProfileDir({
+    config: { profile: 'desktop' },
+    env: {},
+    argv: ['electron', 'host.js', 'E:/app.asar', profileDir, 'E:/resources'],
+  })
+  assert.equal(fromArgv.dir, profileDir)
+  assert.equal(fromArgv.via, 'process.argv')
+
+  // env 优先于 argv
+  const fromEnv = resolveProfileDir({
+    config: { profile: 'desktop' },
+    env: { DSH_PROFILE_DIR: profileDir },
+    argv: ['electron', 'host.js', 'E:/app.asar', 'E:/other'],
+  })
+  assert.equal(fromEnv.via, 'env.DSH_PROFILE_DIR')
+
+  // 参数里的目录没有 package.json 时不认（且没有其它线索 → 明确抛错，不瞎选）
+  assert.throws(
+    () =>
+      resolveProfileDir({
+        config: { profileDir: '' },
+        env: {},
+        argv: ['electron', 'host.js', join(home, 'profiles', 'nope')],
+        home,
+      }),
+    /找不到 DSH profile 目录/,
+  )
+})

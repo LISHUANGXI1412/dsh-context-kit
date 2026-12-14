@@ -1,5 +1,4 @@
 import { createKit, resolveConfig, triggersFor } from './lib/kit-ops.mjs'
-import { parseManagedBlocks } from './lib/tuner/tuner.mjs'
 
 export const name = 'context-kit-tuner'
 export const inject = ['tools']
@@ -13,11 +12,25 @@ function statusText(kit) {
     `补丁文件: ${state.patchPath}`,
     `上游来源: ${state.sources.join(' | ')}`,
     `上游预设: ${state.upstreamPresets.join(', ') || '<无>'}`,
+    `用户预设: ${state.userPresets.join(', ') || '<无>'}（${state.userPresetDir}）`,
     '',
     `已托管预设: ${state.managed.map((block) => `${block.presetId}@${block.sha}`).join(', ') || '<无>'}`,
     `压缩阈值: ${state.knobs.thresholdRatio}（${k(state.triggers.thresholdTokens)} 触发）` +
       ` / 保留 ${state.knobs.retainRatio}（${k(state.triggers.retainTokens)}）`,
   ]
+  for (const target of state.targets ?? []) {
+    const where = target.kind === 'user'
+      ? target.applied
+        ? '已写入用户预设文件'
+        : `未写入（${target.reason ?? '需 sync'}）`
+      : target.applied
+        ? '托管块已生成'
+        : '未生成（需 sync）'
+    lines.push(`  - ${target.presetId} [${target.kind}]: ${where}`)
+    if (target.conflicts?.length) {
+      lines.push(`      冲突: ${target.conflicts.map((item) => `${item.key}=${item.current}（期望 ${item.wanted}）`).join(', ')}`)
+    }
+  }
   for (const entry of state.entries) {
     const where = !entry.previousSha
       ? '未生成（需 sync）'
@@ -193,10 +206,16 @@ export function apply(ctx, config = {}) {
       try {
         const active = kit.currentSettings()
         if (Object.keys(active.presetTweaks).length === 0) return
-        const owned = new Set(parseManagedBlocks(kit.readPatch()).map((block) => block.presetId))
-        const missing = Object.keys(active.presetTweaks).filter((presetId) => !owned.has(presetId))
-        if (missing.length > 0) {
-          log('info', `context-kit: ${missing.join(', ')} 还没有托管块，先运行 preset_tuner(action="sync")；本次不自动写入`)
+        // 先把“谁已经被托管”算清楚：上游预设看托管块，用户预设看它文件里是否已写进阈值。
+        // 任何目标还没落地都不自动写——避免启动时替用户改文件。
+        const state = kit.describe()
+        const unresolved = state.targets.filter((target) => !target.applied)
+        if (unresolved.length > 0) {
+          log(
+            'info',
+            `context-kit: ${unresolved.map((target) => `${target.presetId}(${target.kind})`).join(', ')} 还没落地，` +
+              '先运行 preset_tuner(action="sync")；本次不自动写入',
+          )
           return
         }
         const result = kit.sync()
